@@ -37,3 +37,10 @@ data/synthetic/*
 
 # Downloaded third-party datasets
 data/external/
+
+# Local patch and recovery backups
+*.bak
+*.bak.*
+
+# Streamlit secrets
+.streamlit/secrets.toml
