@@ -1,0 +1,40 @@
+{
+  "project": "GridPulse",
+  "format": "Parquet",
+  "timestamp_convention": "UTC for timestamp columns; local reporting dates retained",
+  "exported_at_utc": "2026-11-28T16:55:27.153944+00:00",
+  "tables": [
+    {
+      "table": "gold_site_hourly_metrics",
+      "file": "gold_site_hourly_metrics.parquet",
+      "rows": 22535,
+      "size_bytes": 3815926
+    },
+    {
+      "table": "gold_site_daily_kpis",
+      "file": "gold_site_daily_kpis.parquet",
+      "rows": 939,
+      "size_bytes": 106831
+    },
+    {
+      "table": "gold_site_monthly_kpis",
+      "file": "gold_site_monthly_kpis.parquet",
+      "rows": 31,
+      "size_bytes": 12959
+    },
+    {
+      "table": "gold_site_monthly_reconciliation",
+      "file": "gold_site_monthly_reconciliation.parquet",
+      "rows": 31,
+      "size_bytes": 5867
+    },
+    {
+      "table": "gold_site_data_quality_events",
+      "file": "gold_site_data_quality_events.parquet",
+      "rows": 3118,
+      "size_bytes": 268172
+    }
+  ],
+  "total_rows": 26654,
+  "total_size_bytes": 4209755
+}

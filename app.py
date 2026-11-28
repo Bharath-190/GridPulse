@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""GridPulse: local solar PV analytics dashboard backed by Gold Delta tables."""
+"""GridPulse: solar PV analytics dashboard backed by Gold Parquet snapshots."""
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -13,17 +12,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent
-SCRIPTS_DIR = PROJECT_ROOT / "scripts"
-GOLD_ROOT = PROJECT_ROOT / "data" / "gold" / "delta"
-sys.path.insert(0, str(SCRIPTS_DIR))
-
-try:
-    from silver_transform import make_spark
-except Exception as exc:  # pragma: no cover - surfaced in the UI
-    make_spark = None  # type: ignore[assignment]
-    SPARK_IMPORT_ERROR = exc
-else:
-    SPARK_IMPORT_ERROR = None
+DASHBOARD_DATA_ROOT = PROJECT_ROOT / "dashboard_data"
 
 TABLES = {
     "hourly": "gold_site_hourly_metrics",
@@ -41,55 +30,23 @@ st.set_page_config(
 )
 
 
-@st.cache_resource(show_spinner="Starting local Spark session…")
-def get_spark():
-    if make_spark is None:
-        raise RuntimeError(f"Could not import the project Spark setup: {SPARK_IMPORT_ERROR}")
-    spark = make_spark()
-    spark.sparkContext.setLogLevel("ERROR")
-    return spark
-
-
-@st.cache_data(ttl=600, show_spinner="Loading Gold Delta tables…")
-def load_gold_data(_spark: Any, gold_root: str) -> dict[str, pd.DataFrame]:
-    root = Path(gold_root)
+@st.cache_data(ttl=600, show_spinner="Loading Gold Parquet snapshots…")
+def load_gold_data(snapshot_root: str) -> dict[str, pd.DataFrame]:
+    root = Path(snapshot_root)
     loaded: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
 
     for key, table_name in TABLES.items():
-        table_path = root / table_name
-        if not (table_path / "_delta_log").is_dir():
-            missing.append(table_name)
+        snapshot_path = root / f"{table_name}.parquet"
+        if not snapshot_path.is_file():
+            missing.append(snapshot_path.name)
             continue
-        frame = _spark.read.format("delta").load(str(table_path))
-        # Convert Spark timestamps to UTC strings before Pandas conversion.
-        import pandas as pd
-        from pyspark.sql import functions as SF
-        from pyspark.sql.types import TimestampType
-
-        spark.conf.set('spark.sql.session.timeZone', 'UTC')
-        timestamp_cols = [
-            field.name for field in frame.schema.fields
-            if isinstance(field.dataType, TimestampType)
-        ]
-        safe_frame = frame
-        for column in timestamp_cols:
-            safe_frame = safe_frame.withColumn(
-                column,
-                SF.date_format(SF.col(column), 'yyyy-MM-dd HH:mm:ss.SSSSSS')
-            )
-
-        pandas_frame = safe_frame.toPandas()
-        for column in timestamp_cols:
-            pandas_frame[column] = pd.to_datetime(
-                pandas_frame[column], errors='coerce', utc=True
-            ).dt.tz_convert(None)
-        loaded[key] = pandas_frame
+        loaded[key] = pd.read_parquet(snapshot_path)
 
     if missing:
         raise FileNotFoundError(
-            "Missing Gold Delta tables: " + ", ".join(missing)
-            + ". Build them with: python scripts/gold_transform.py"
+            "Missing Gold Parquet snapshots: " + ", ".join(missing)
+            + ". Run: python scripts/export_gold_for_dashboard.py"
         )
 
     for key in ("daily", "hourly", "events"):
@@ -191,23 +148,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-if make_spark is None:
-    st.error(
-        "The project Spark helper could not be imported. Check that "
-        "scripts/silver_transform.py exists and has no syntax errors."
-    )
-    st.exception(SPARK_IMPORT_ERROR)
-    st.stop()
-
 try:
-    spark = get_spark()
-    data = load_gold_data(spark, str(GOLD_ROOT))
+    data = load_gold_data(str(DASHBOARD_DATA_ROOT))
 except Exception as exc:
-    st.error("GridPulse could not load the Gold Delta tables.")
+    st.error("GridPulse could not load its Gold Parquet snapshots.")
     st.exception(exc)
     st.markdown(
-        "Check that the Gold tables exist under `data/gold/delta/` and that "
-        "you launched the dashboard from the GridPulse project environment."
+        "Place the exported files under `dashboard_data/`. For local export, run "
+        "`python scripts/export_gold_for_dashboard.py`."
     )
     st.stop()
 
@@ -245,7 +193,7 @@ if st.sidebar.button("Refresh dashboard data", use_container_width=True):
     st.rerun()
 
 st.sidebar.divider()
-st.sidebar.caption("Data source: local Gold Delta tables")
+st.sidebar.caption("Data source: Gold Parquet snapshots")
 st.sidebar.caption(f"Reporting window: {start_date} to {end_date}")
 st.sidebar.caption("All reporting dates use Europe/Bucharest local time.")
 
